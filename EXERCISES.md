@@ -239,7 +239,7 @@ the Production dive.
 
 ---
 
-## Section 12: Reinforcement fine-tuning (RFT) **(offline, conceptual)**
+## Section 12: Reinforcement fine-tuning (RFT) with GRPO **(offline)**
 
 **Recall.** SFT learns from demonstrations and preference tuning from comparisons.
 What does RFT learn from, and when does that beat writing labeled answers or pairs?
@@ -253,6 +253,57 @@ to **demonstrate**: many correct outputs exist, so you can check one but can't
 enumerate them (it's how reasoning models are trained). The risk unique to it: the
 model **hacks a weak grader**, passing the check while missing the intent, so the
 grader needs the same scrutiny as an eval, and you still gate on a held-out set.
+</details>
+
+**Predict, then run.** In `examples/11_grpo_rft.py`, Part 1 scores a group of four
+answers where exactly one is right (rewards 1, 0, 0, 0). Before running: is the right
+answer's advantage positive or negative, and what are the other three? Then, in Part 2,
+every answer scores 0. What does GRPO learn from that group?
+
+<details><summary>▸ Answer</summary>
+
+The group mean is 0.25 and the std is about 0.43, so the right answer gets about
+**+1.73** and each wrong one about **-0.58**. The right answer is pushed up and the rest
+are pushed down, with no target answer and no value model, just the group's own mean.
+In Part 2 the mean is 0 and the std is 0, so every advantage is **0** and that prompt
+teaches **nothing** on that step. The same holds when all four are right. GRPO needs a
+model that already gets the task right some of the time; if it never does, start with
+SFT.
+</details>
+
+**Predict, then run.** Part 3 trains the same toy policy twice: once with a strict
+grader (valid JSON, exact id) and once with a sloppy one (the id appears anywhere in the
+answer). Both runs end with their own reward near 1.0. Which run actually learned to
+extract the id, and how would you have caught the other one?
+
+<details><summary>▸ Answer</summary>
+
+Only the **strict** run. The sloppy grader gives the same 1.0 to the correct JSON, to an
+echo of the ticket, and to a list of guesses, so the policy keeps what it already
+preferred (echoing). Its strict accuracy ends at 0.04, below the untrained 0.10. Two
+tells would have caught it: the sloppy reward was already about 0.9 *before* training,
+and a check the training never optimized (here, the strict grader) disagrees with
+the training reward. Test graders on deliberately cheating answers before
+you train.
+</details>
+
+---
+
+## Section 13: Where to train now **(reading)**
+
+**Recall.** OpenAI stops accepting new self-serve fine-tuning jobs from 2026-12-15. Name
+one place to run each of SFT, DPO, and GRPO/RFT after that, and say which parts of this
+dive carry over unchanged.
+
+<details><summary>▸ Answer</summary>
+
+Any row of the Section 13 table that lists the method works, for example: Hugging Face
+**TRL** on your own GPU covers all three (`GRPOTrainer`, `DPOTrainer`, SFT). **Microsoft
+Foundry** offers managed DPO and RFT on specific models; **Amazon Bedrock** offers
+managed RFT with GRPO on a few models. What carries over: the chat JSONL (SFT input),
+the `{prompt, chosen, rejected}` rows (DPO input), and the held-out eval gate. What
+doesn't: the base model. A fine-tune dies with its base, so check its retirement date on
+the platform you pick. And re-check the vendor pages; this list changes fast.
 </details>
 
 ---

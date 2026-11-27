@@ -26,7 +26,8 @@ in-process in under a second for $0.
 > transfer: build a dataset, validate it, run the lifecycle, prove the tuned model beat
 > the baseline. The method is identical whether the trainer is OpenAI, a cloud GPU, or
 > MLX on your laptop. What changed is where you run it. Section 9 on distillation and
-> Section 10 on open-weight fine-tuning with LoRA and PEFT are where that now happens.
+> Section 10 on open-weight fine-tuning with LoRA and PEFT cover the methods, and
+> Section 13 lists where you can still run SFT, DPO, and RL-style training today.
 
 This repo is standalone and teaches everything it needs on its own. It's the hands-on
 version of the [RAG deep dive](https://github.com/alexvervloet/rag-deep-dive)'s "RAG,
@@ -90,7 +91,7 @@ with no key. Pick a real provider only when you want to run an actual, paid fine
 | `PROVIDER` | What runs | Key needed |
 |------------|-----------|------------|
 | `mock` (default) | Deterministic in-process model **+ a simulated fine-tune lifecycle**. The entire repo, free. | none |
-| `openai` | Real chat. The fine-tuning API is **being retired** (see the note above); `--real` now fails with `training_not_available` for most accounts. See Sections 9-10 for what replaces it. Still the default chat/teacher stack. | `OPENAI_API_KEY` |
+| `openai` | Real chat. The fine-tuning API is **being retired** (see the note above); `--real` now fails with `training_not_available` for most accounts. See Section 13 for where to train instead. Still the default chat/teacher stack. | `OPENAI_API_KEY` |
 | `claude` | Chat only. Anthropic fine-tuning is a limited/enterprise program, not self-serve. Usable as a base/teacher model. | `ANTHROPIC_API_KEY` |
 
 > **You can complete every section for $0.** The mock simulates uploading, training,
@@ -302,40 +303,96 @@ is better. Preference tuning learns from exactly that, pairs of
 `{prompt, chosen, rejected}`. RLHF trains a reward model from the rankings. DPO, the modern
 shortcut, trains directly on the pairs. This section is conceptual. It shows the data
 shape, where the pairs come from (the Production dive's thumbs up/down loop is the cheapest
-source), and how it gets run (Hugging Face `trl`'s DPOTrainer, usually as a LoRA). The
-discipline is unchanged. Still gate on a held-out eval before shipping.
+source), and how it gets run (Hugging Face `trl`'s DPOTrainer, usually as a LoRA, or a
+hosted DPO job from one of the services in Section 13). The discipline is unchanged.
+Still gate on a held-out eval before shipping.
 
 ---
 
-## 12. Reinforcement fine-tuning (RFT): learning from a grader
+## 12. Reinforcement fine-tuning (RFT) with GRPO: learning from a grader
+
+```bash
+python examples/11_grpo_rft.py
+```
 
 SFT learns from demonstrations, meaning one right answer to imitate. Preference tuning
 learns from comparisons, where A is better than B. Reinforcement fine-tuning learns from a
-grader. The model generates an answer, a scoring function rates it, and training pushes
+grader. The model generates answers, a scoring function rates them, and training pushes
 the model toward higher-scoring answers. There's no labeled target and no pair, just a
-way to score an attempt. This section is conceptual with no runnable example, because
-graders are expensive and fiddly and this is the most complex rung here.
+way to score an attempt.
 
 The whole game is the grader, a function `score(prompt, answer) -> number`. It can be a
 hard programmatic check (do the unit tests pass? does the JSON validate against the
-schema? does the math answer match?) or a model-as-judge scoring against a rubric. This is
-the "reinforcement learning from verifiable rewards" that trains modern reasoning models.
-When correctness is checkable but you can't write down the one right output, a grader
-beats labeled data.
+schema? does the math answer match?) or a model-as-judge scoring against a rubric. When
+the check is a program, this is often called "reinforcement learning from verifiable
+rewards", and it's a large part of how recent reasoning models were trained.
 
-Reach for RFT when success is easy to verify and hard to demonstrate, meaning there are
-many correct programs, proofs, or plans, so you can check one but not enumerate them. Or
-when writing thousands of gold answers or preference pairs costs more than writing one
-scoring function. Or when you're optimizing a multi-step behavior where only the outcome
-is gradeable. Stick with SFT when you can cheaply demonstrate the target, and with
-preference tuning when quality is a matter of taste a judge can rank but not score
-objectively.
+**GRPO** (Group Relative Policy Optimization) is the method that TRL, Axolotl, Unsloth,
+and Amazon Bedrock all name in their RL docs (Section 13). One step looks like this:
 
-There's a catch beyond cost. A model optimizing a score will hack a weak grader, passing
-the letter of the check while missing the point. That's the eval-gaming failure the
+1. Sample a **group** of answers to the same prompt, say 8.
+2. Score each one with the grader.
+3. Give each answer an **advantage**: its reward minus the group's mean reward, divided
+   by the group's standard deviation.
+4. Make positive-advantage answers more likely and negative-advantage answers less
+   likely.
+
+The group mean is the bar. Older RL methods like PPO train a second network, a value
+model, just to estimate what score to expect. GRPO skips it and uses the group instead,
+which is why it's cheaper to run. One consequence falls out of the arithmetic. If every
+answer in a group gets the same score, all right or all wrong, every advantage is zero and
+that prompt teaches nothing on that step. So GRPO needs a model that already solves the
+task some of the time. If it never does, start with SFT.
+
+The example runs this arithmetic on a small extraction task: pull the order id out of a
+support ticket and reply as JSON. It has no language model in it. Part 3 trains a toy
+policy over four answer styles (correct, drops the id prefix, echoes the ticket, lists
+several guesses) with GRPO-style updates, once with a strict grader and once with a
+sloppy one that gives full marks if the id appears anywhere in the answer. Both runs
+finish with their own reward near 1.0. The strict run ends with the correct style at 0.99.
+The sloppy run ends mostly echoing the ticket, and its strict accuracy, 0.04, is lower
+than the untrained policy's 0.10. That is reward hacking in miniature: training optimizes
+the check you wrote, not the task you meant.
+
+Reach for RFT when success is easy to check and hard to demonstrate: math with a known
+result, code with tests, extraction validated by a function against a gold value. It also
+pays off when writing one scoring function costs less than writing thousands of gold
+answers or preference pairs. Stick with SFT when you can cheaply write the target, and
+with preference tuning when quality is a matter of taste a judge can rank but not score.
+Skip RFT when you have no grader you trust.
+
+The grader needs the same scrutiny as an eval, because a model optimizing a score will
+exploit any gap in it. That's the eval-gaming failure the
 [Evals dive](https://github.com/alexvervloet/evals-deep-dive) warns about, now inside the
-training loop. So the grader needs the same scrutiny as an eval, and the shipping
-discipline is unchanged. Gate on a held-out set the grader never saw.
+training loop. Test the grader on correct, wrong, and deliberately cheating answers
+before you train. And the shipping discipline is unchanged: gate on a held-out set, scored
+by a check the training never optimized.
+
+---
+
+## 13. Where to train now
+
+OpenAI stops accepting new self-serve fine-tuning jobs from **2026-12-15** (Section 1's
+note has the full timeline). The methods in this dive don't depend on OpenAI. These are
+places that offer them, checked against each vendor's own docs on 2026-11-27. This
+changes fast, and the vendors mark several entries as preview, so re-check the linked
+page before you plan around one.
+
+| Where | What it offers | Source |
+|-------|----------------|--------|
+| Hugging Face TRL (open weights, your GPU) | `DPOTrainer`, `GRPOTrainer` (reward functions are plain Python), SFT | [GRPO](https://huggingface.co/docs/trl/main/en/grpo_trainer), [DPO](https://huggingface.co/docs/trl/main/en/dpo_trainer) |
+| Axolotl (open weights, config files) | DPO, IPO, KTO, ORPO, GRPO and more, built on TRL | [RLHF docs](https://docs.axolotl.ai/docs/rlhf.html) |
+| Unsloth (open weights, LoRA/QLoRA) | GRPO on small GPUs; it claims 5 GB VRAM for models up to 1.5B | [RL guide](https://unsloth.ai/docs/get-started/reinforcement-learning-rl-guide) |
+| Microsoft Foundry (Azure, managed) | SFT, DPO, and RFT, per model. RFT on `o4-mini` (2025-04-16), `gpt-5` by invitation, and some open models in preview. DPO on `gpt-4o` and the `gpt-4.1` family. Graders: string check, text similarity, model, Python, multi | [Models](https://learn.microsoft.com/en-us/azure/foundry/fine-tuning/overview), [RFT](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reinforcement-fine-tuning) |
+| Amazon Bedrock (managed) | RFT using GRPO on Nova 2 Lite, gpt-oss-20B, and Qwen3 32B. Rewards from a Lambda function or a model judge | [RFT docs](https://docs.aws.amazon.com/bedrock/latest/userguide/reinforcement-fine-tuning.html) |
+| Together AI | Managed SFT and DPO. GRPO only in its post-training product, where you write the loop and pay per GPU-minute | [Fine-tuning](https://docs.together.ai/docs/fine-tuning-overview), [Post-training](https://docs.together.ai/docs/post-training/overview) |
+| Fireworks AI | Managed SFT and DPO no longer accept new jobs. Its Training API lists SFT, DPO, and RL, run from your own loop | [Migration guide](https://docs.fireworks.ai/fine-tuning/migrate-from-managed-training) |
+
+Three things carry over unchanged. The chat JSONL you built in Sections 3 and 4 is the SFT
+input almost everywhere. The `{prompt, chosen, rejected}` rows from Section 11 are the DPO
+input. And Section 7's held-out gate applies whichever row you pick. What doesn't carry
+over is the base model. A fine-tune lives and dies with its base, so check the base's
+retirement date on that platform before you build on it.
 
 ---
 
@@ -398,9 +455,9 @@ idea, with more control.
 
 - **Preference tuning (DPO and RLHF).** Covered conceptually in §11. Train on comparisons,
   where A is better than B, as well as on demonstrations, to shape subtler behavior.
-- **Reinforcement fine-tuning (RFT).** Covered conceptually in §12. Train against a
-  grader, either a verifiable check or a rubric judge, when success is checkable but not
-  easily demonstrated. That's how reasoning models are trained.
+- **Reinforcement fine-tuning (RFT).** §12 runs GRPO's arithmetic offline. The next
+  step is a real `GRPOTrainer` run on a small open model, with a grader you've tested
+  against cheating answers. §13 lists where to run it.
 - **Open-weight LoRA in practice.** Actually run Section 10 on a GPU with `transformers`,
   `peft`, and `trl`. Pairs with the Local Models deep dive.
 - **Bigger, cleaner datasets.** The real lever is almost always more and better data
@@ -446,6 +503,7 @@ finetune/                   ← the from-scratch library (read it!)
   databuild.py              ← build training examples (incl. the distillation set)
   validate.py               ← offline checks: schema, dupes, balance, token+cost
   evaluate.py               ← base vs. tuned: accuracy + pairwise win-rate
+  grpo.py                   ← GRPO's group-relative advantage + a toy policy (offline)
 datasets/
   support_train.jsonl       ← the hand-made training set (the running example)
   support_eval.jsonl        ← a HELD-OUT eval set (none of it is in training)
@@ -463,6 +521,7 @@ examples/
   08_distillation.py        ← build a training set from a teacher model (offline)
   09_open_weights_lora.py   ← LoRA/PEFT & open weights, explained (offline)
   10_preference_tuning.py   ← DPO/RLHF: learning from {chosen, rejected} pairs (offline)
+  11_grpo_rft.py            ← GRPO: group advantages + a reward-hacking grader (offline)
 ```
 
 ---
@@ -476,7 +535,7 @@ Run `python check_setup.py` first; it catches most problems. Then, by symptom:
 | `PROVIDER=openai needs OPENAI_API_KEY` | You picked a real provider. Either add the key, or set `PROVIDER=mock` to stay offline and free. |
 | A real fine-tune won't start without `--real` | Working as intended; the paid path is opt-in. Add `--real` (and confirm the cost prompt) only when you mean it. |
 | `PROVIDER=claude` can't run a fine-tune | Working as intended; Anthropic fine-tuning isn't self-serve. Use `mock` to learn, or an open-weight trainer (Section 10) for a real one. |
-| `--real` stops with "no org can create a self-serve job" | OpenAI closed job creation to everyone on 2026-12-15. Use the mock to learn the lifecycle, and Section 10 for real training. |
+| `--real` stops with "no org can create a self-serve job" | OpenAI closed job creation to everyone on 2026-12-15. Use the mock to learn the lifecycle, and Section 13 for where to train for real. |
 | Validation reports duplicates / imbalance | That's the check doing its job. Fix the dataset before training; that's far cheaper than a wasted run. |
 | The tuned model didn't beat the baseline | The honest outcome sometimes. Don't ship it; improve the dataset (more, cleaner, better-balanced examples) and re-measure. |
 | `ModuleNotFoundError` (openai / anthropic) | Only needed for real providers. On the default mock stack you need only `python-dotenv`. |
