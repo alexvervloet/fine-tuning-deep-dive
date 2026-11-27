@@ -13,6 +13,7 @@ arc:
   validate.py    offline checks: schema, dedup, balance, token + cost estimate
   mock_tuner.py  the offline fine-tuning lifecycle (upload->job->poll->use)
   evaluate.py    did it help? accuracy + win-rate vs. baseline (held-out set)
+  grpo.py        GRPO's group-relative advantage + a toy policy (RFT, offline)
 
 Import what you need, e.g.:
 
