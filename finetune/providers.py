@@ -64,7 +64,7 @@ _MOCK_MODEL = "mock-1"
 #
 # The ID below stays on the gpt-4o line deliberately: the gpt-5 line was never
 # offered for self-serve supervised fine-tuning, so there is no newer value that
-# would work here. Section 9 covers what to do instead.
+# would work here. README Section 13 lists where to train instead.
 _OPENAI_TUNABLE = "gpt-4o-mini-2024-07-18"
 OPENAI_JOB_CUTOFF = date(2026, 12, 15)
 OPENAI_BASE_SHUTDOWN = date(2027, 1, 14)
@@ -78,8 +78,8 @@ def openai_jobs_closed(today: date | None = None) -> bool:
 JOBS_CLOSED_MESSAGE = (
     f"OpenAI closed self-serve fine-tuning to every org on {OPENAI_JOB_CUTOFF}, so "
     "no org can create a self-serve job. Nothing was uploaded or charged. Run "
-    "without --real to practice the lifecycle on the mock, and see Section 10 of "
-    "the README for training an open-weight model yourself."
+    "without --real to practice the lifecycle on the mock, and see Section 13 of "
+    "the README for where you can still train."
 )
 
 _KEYS = {
