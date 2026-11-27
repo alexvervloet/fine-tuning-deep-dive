@@ -39,6 +39,7 @@ import os
 import sys
 import time
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 
 # Default models per stack. Match the sibling repos' model IDs exactly.
@@ -53,16 +54,33 @@ _MOCK_MODEL = "mock-1"
 #
 #   2026-05-07  orgs that had never fine-tuned lose the ability to start
 #   2026-07-02  orgs with no fine-tuned inference in the last 60 days lose it
-#   2027-01-06  remaining active customers lose it
+#   2026-12-15  no org can create a self-serve job (moved up from 2027-01-06)
 #
 # Inference on already-tuned models keeps working until the base model itself
-# is retired. In practice, if you are reading this for the first time, creating
-# a job will fail with `training_not_available` no matter which base you name.
+# is retired, and the base below shuts down on 2027-01-14, fine-tunes included.
+# In practice, if you are reading this for the first time, creating a job will
+# fail with `training_not_available` no matter which base you name, and from
+# the cutoff on, openai_create_job() refuses before uploading anything.
 #
 # The ID below stays on the gpt-4o line deliberately: the gpt-5 line was never
 # offered for self-serve supervised fine-tuning, so there is no newer value that
 # would work here. Section 9 covers what to do instead.
 _OPENAI_TUNABLE = "gpt-4o-mini-2024-07-18"
+OPENAI_JOB_CUTOFF = date(2026, 12, 15)
+OPENAI_BASE_SHUTDOWN = date(2027, 1, 14)
+
+
+def openai_jobs_closed(today: date | None = None) -> bool:
+    """True once OpenAI no longer lets any org create a self-serve job."""
+    return (today or date.today()) >= OPENAI_JOB_CUTOFF
+
+
+JOBS_CLOSED_MESSAGE = (
+    f"OpenAI closed self-serve fine-tuning to every org on {OPENAI_JOB_CUTOFF}, so "
+    "no org can create a self-serve job. Nothing was uploaded or charged. Run "
+    "without --real to practice the lifecycle on the mock, and see Section 10 of "
+    "the README for training an open-weight model yourself."
+)
 
 _KEYS = {
     "mock": [],  # the whole point: no key required

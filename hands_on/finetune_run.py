@@ -72,6 +72,8 @@ def tune_mock(train_path: str) -> str:
 
 
 def tune_real(train_path: str) -> str:
+    if providers.openai_jobs_closed():
+        sys.exit(providers.JOBS_CLOSED_MESSAGE)
     model = providers.tunable_model()
     examples = load_jsonl(train_path)
     est = finetune.estimate_cost(examples, model=model, epochs=HYPERPARAMS["n_epochs"])

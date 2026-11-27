@@ -72,6 +72,8 @@ def run_mock() -> str:
 def run_real() -> str:
     """The real OpenAI path, PAID. Guarded by --real and a confirmation."""
     providers.ensure_ready(for_tuning=True)
+    if providers.openai_jobs_closed():
+        sys.exit(providers.JOBS_CLOSED_MESSAGE)
     model = providers.tunable_model()
 
     print("\n" + "!" * 70)
