@@ -374,7 +374,7 @@ def generate(system: str, user: str, *, model: str | None = None, max_tokens: in
         # to models that take it.
         reasoning = (
             {"reasoning_effort": "none"}
-            if model.startswith("gpt-5.") or model in ("gpt-6-luna", "gpt-6-sol")
+            if model.startswith("gpt-5.") or model in ("gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra")
             else {}
         )
         resp = _openai_client().chat.completions.create(
