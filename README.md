@@ -12,12 +12,15 @@ to learn the shape of it. So the default `PROVIDER=mock` ships a tiny determinis
 "model" and a simulated fine-tune lifecycle, upload then job then poll then use, that runs
 in-process in under a second for $0.
 
-> **The real OpenAI path is closing.** OpenAI is winding down self-serve fine-tuning.
-> Orgs that had never fine-tuned lost the ability to start new jobs on 2026-05-07, orgs
-> with no recent fine-tuned inference on 2026-07-02, and the remainder go on 2027-01-06.
-> Inference on already-tuned models keeps working until the base model retires. If you're
-> new to this, `--real` will return `training_not_available` whatever base model you
-> name.
+> **The real OpenAI path is closed or closing.** OpenAI is winding down self-serve
+> fine-tuning. Orgs that had never fine-tuned lost the ability to start new jobs on
+> 2026-05-07, orgs with no recent fine-tuned inference on 2026-07-02, and **no org can
+> create a job from 2026-12-15** (moved up from 2027-01-06). Inference on already-tuned
+> models keeps working until the base model retires, and this dive's base,
+> `gpt-4o-mini-2024-07-18`, shuts down on **2027-01-14**, taking every `ft:` model built
+> on it along. If you're new to this, `--real` will return `training_not_available`
+> whatever base model you name, and from 2026-12-15 the script stops before uploading
+> anything.
 >
 > That doesn't make the repo obsolete, and nothing here was removed. The mechanics
 > transfer: build a dataset, validate it, run the lifecycle, prove the tuned model beat
@@ -191,7 +194,8 @@ python examples/05_use_model.py
 
 Once a job succeeds, the provider hosts your model under a new id, something like
 `ft:gpt-4o-mini-2024-07-18:...`. Using it is a normal chat call with that id and no
-special API. The example asks the base and the fine-tuned model the same questions side
+special API. (A fine-tuned model lives only as long as its base: this one stops answering
+on 2027-01-14. On the mock stack the example runs as written.) The example asks the base and the fine-tuned model the same questions side
 by side. The base handles the one or two categories it happens to know, then rambles and
 ignores the house format on the rest. The tuned model snaps every one into the trained
 `category: ... | reply: ...` shape. That behavior change, taught only by examples, is the
@@ -471,7 +475,8 @@ Run `python check_setup.py` first; it catches most problems. Then, by symptom:
 |--------------|-------------------------|
 | `PROVIDER=openai needs OPENAI_API_KEY` | You picked a real provider. Either add the key, or set `PROVIDER=mock` to stay offline and free. |
 | A real fine-tune won't start without `--real` | Working as intended; the paid path is opt-in. Add `--real` (and confirm the cost prompt) only when you mean it. |
-| `PROVIDER=claude` can't run a fine-tune | Working as intended; Anthropic fine-tuning isn't self-serve. Use `mock` to learn, or `openai` for a real job. |
+| `PROVIDER=claude` can't run a fine-tune | Working as intended; Anthropic fine-tuning isn't self-serve. Use `mock` to learn, or an open-weight trainer (Section 10) for a real one. |
+| `--real` stops with "no org can create a self-serve job" | OpenAI closed job creation to everyone on 2026-12-15. Use the mock to learn the lifecycle, and Section 10 for real training. |
 | Validation reports duplicates / imbalance | That's the check doing its job. Fix the dataset before training; that's far cheaper than a wasted run. |
 | The tuned model didn't beat the baseline | The honest outcome sometimes. Don't ship it; improve the dataset (more, cleaner, better-balanced examples) and re-measure. |
 | `ModuleNotFoundError` (openai / anthropic) | Only needed for real providers. On the default mock stack you need only `python-dotenv`. |

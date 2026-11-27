@@ -120,7 +120,9 @@ model versus the base model?
 
 Almost nothing. It's a normal chat call; you just pass the **new model id** (e.g.
 `ft:gpt-4o-mini-2024-07-18:...`) instead of the base id. There's no special "use a fine-tune"
-endpoint. The behavior change lives in the weights, not the API shape.
+endpoint. The behavior change lives in the weights, not the API shape. One
+difference that does matter: a fine-tune can't outlive its base model. When
+`gpt-4o-mini-2024-07-18` shuts down on 2027-01-14, so does every `ft:` model built on it.
 </details>
 
 **Do.** Run `examples/05_use_model.py` and watch base vs. tuned on the same
